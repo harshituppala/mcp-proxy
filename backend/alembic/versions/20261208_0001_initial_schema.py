@@ -1,4 +1,4 @@
-"""Initial AegisMCP schema.
+"""Initial mcp-proxy schema.
 
 Revision ID: 20261208_0001
 Revises:

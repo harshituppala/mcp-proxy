@@ -4,15 +4,22 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ["'Space Grotesk'", "system-ui", "sans-serif"],
-        sans: ["'Inter'", "system-ui", "sans-serif"],
-        mono: ["'JetBrains Mono'", "ui-monospace", "SFMono-Regular", "monospace"],
-      },
-      colors: {
-        obsidian: "#07090e",
-        panel: "#0e131d",
-        surface: "#090d14",
-        line: "#1b2434",
+        sans: [
+          "-apple-system",
+          "BlinkMacSystemFont",
+          "'SF Pro Text'",
+          "'Inter'",
+          "system-ui",
+          "sans-serif",
+        ],
+        mono: [
+          "'SF Mono'",
+          "'JetBrains Mono'",
+          "ui-monospace",
+          "SFMono-Regular",
+          "Menlo",
+          "monospace",
+        ],
       },
     },
   },

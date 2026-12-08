@@ -13,9 +13,9 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_USER: aegis
-          POSTGRES_PASSWORD: aegis_ci_password
-          POSTGRES_DB: aegis_mcp
+          POSTGRES_USER: mcpproxy
+          POSTGRES_PASSWORD: mcpproxy_ci_password
+          POSTGRES_DB: mcp_proxy
         ports:
           - 5432:5432
         options: >-
@@ -27,8 +27,8 @@ jobs:
       run:
         working-directory: backend
     env:
-      DATABASE_URL: postgresql+asyncpg://aegis:aegis_ci_password@127.0.0.1:5432/aegis_mcp
-      POLICY_PATH: policies/default.yaml
+      MCP_PROXY_DATABASE_URL: postgresql+asyncpg://mcpproxy:mcpproxy_ci_password@127.0.0.1:5432/mcp_proxy
+      MCP_PROXY_POLICY_PATH: policies/default.yaml
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

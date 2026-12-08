@@ -1,18 +1,18 @@
-name: aegis-mcp
+name: mcp-proxy
 
 services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-aegis}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aegis_local_dev_password}
-      POSTGRES_DB: ${POSTGRES_DB:-aegis_mcp}
+      POSTGRES_USER: ${POSTGRES_USER:-mcpproxy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mcpproxy_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-mcp_proxy}
     ports:
       - "5433:5432"
     volumes:
-      - aegis_pgdata:/var/lib/postgresql/data
+      - mcp_proxy_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aegis} -d ${POSTGRES_DB:-aegis_mcp}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mcpproxy} -d ${POSTGRES_DB:-mcp_proxy}"]
       interval: 5s
       timeout: 3s
       retries: 15
@@ -22,12 +22,12 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-aegis}:${POSTGRES_PASSWORD:-aegis_local_dev_password}@postgres:5432/${POSTGRES_DB:-aegis_mcp}
-      POLICY_PATH: /app/policies/default.yaml
-      APPROVAL_TTL_SECONDS: ${APPROVAL_TTL_SECONDS:-600}
-      LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
-      AEGIS_DOWNSTREAM_API_SECRET: ${AEGIS_DOWNSTREAM_API_SECRET:-internal_avalon_claims_vault_secret_v1}
+      MCP_PROXY_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mcpproxy}:${POSTGRES_PASSWORD:-mcpproxy_dev}@postgres:5432/${POSTGRES_DB:-mcp_proxy}
+      MCP_PROXY_POLICY_PATH: /app/policies/default.yaml
+      MCP_PROXY_APPROVAL_TTL_SECONDS: ${MCP_PROXY_APPROVAL_TTL_SECONDS:-600}
+      MCP_PROXY_LOG_LEVEL: ${MCP_PROXY_LOG_LEVEL:-INFO}
+      MCP_PROXY_CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      MCP_PROXY_DOWNSTREAM_API_SECRET: ${MCP_PROXY_DOWNSTREAM_API_SECRET:-internal_avalon_claims_vault_secret_v1}
     ports:
       - "8001:8000"
     depends_on:
@@ -50,4 +50,4 @@ services:
         condition: service_healthy
 
 volumes:
-  aegis_pgdata:
+  mcp_proxy_pgdata:

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApprovalQueue } from "./components/ApprovalQueue";
-import { ChainVerifier } from "./components/ChainVerifier";
-import { LabControlBar } from "./components/LabControlBar";
-import { PacketStream } from "./components/PacketStream";
-import { TopMetricsBar } from "./components/TopMetricsBar";
+import { ActivityIntro } from "./components/ActivityIntro";
+import { ApprovalsView } from "./components/ApprovalsView";
+import { AuditLedgerView } from "./components/AuditLedgerView";
+import { MacToolbar, type WorkspaceTab } from "./components/MacToolbar";
+import { StatusBar } from "./components/StatusBar";
+import { TrafficWorkspace } from "./components/TrafficWorkspace";
+import { useTelemetry } from "./hooks/useTelemetry";
 import {
-  buildWebSocketUrl,
   decideApproval,
   getApprovals,
   getAuditEvents,
@@ -13,25 +14,27 @@ import {
   runLabScenario,
   verifyAuditChain,
 } from "./lib/api";
+import { countRedactedFields, SCENARIO_LABELS } from "./lib/format";
 import type {
   ApprovalItem,
   AuditEventItem,
   ChainVerificationData,
   LabScenario,
   MetricsData,
-  TelemetryMessage,
 } from "./types/api";
 
 export function App() {
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("traffic");
   const [metrics, setMetrics] = useState<MetricsData | null>(null);
   const [events, setEvents] = useState<AuditEventItem[]>([]);
   const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
-  const [verification, setVerification] = useState<ChainVerificationData | null>(null);
-  const [wsConnected, setWsConnected] = useState(false);
+  const [verification, setVerification] =
+    useState<ChainVerificationData | null>(null);
+  const [selectedSeq, setSelectedSeq] = useState<number | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  const refreshState = useCallback(async () => {
+  const refreshState = useCallback(async (selectNewest = false) => {
     const [m, evs, apps, ver] = await Promise.all([
       getMetrics(),
       getAuditEvents(100),
@@ -42,90 +45,70 @@ export function App() {
     setEvents(evs);
     setApprovals(apps);
     setVerification(ver);
+    if (selectNewest && evs.length > 0) {
+      setSelectedSeq(evs[0].seq);
+    }
+    return evs;
   }, []);
 
   useEffect(() => {
-    void refreshState();
+    void refreshState(true);
   }, [refreshState]);
 
-  useEffect(() => {
-    let active = true;
-    let socket: WebSocket | null = null;
-    let reconnectTimer: number | null = null;
-
-    const connect = () => {
-      if (!active) return;
-      socket = new WebSocket(buildWebSocketUrl());
-
-      socket.onopen = () => {
-        if (active) setWsConnected(true);
-      };
-
-      socket.onclose = () => {
-        if (!active) return;
-        setWsConnected(false);
-        reconnectTimer = window.setTimeout(connect, 2500);
-      };
-
-      socket.onerror = () => {
-        socket?.close();
-      };
-
-      socket.onmessage = (rawEvent: MessageEvent<string>) => {
-        try {
-          const msg = JSON.parse(rawEvent.data) as TelemetryMessage;
-          if (msg.type === "audit_event") {
-            setEvents((prev) => {
-              const filtered = prev.filter((e) => e.seq !== msg.payload.seq);
-              return [msg.payload, ...filtered].slice(0, 150);
-            });
-            void Promise.all([getMetrics(), verifyAuditChain()]).then(([m, v]) => {
-              if (active) {
-                setMetrics(m);
-                setVerification(v);
-              }
-            });
-          } else if (
-            msg.type === "approval_created" ||
-            msg.type === "approval_updated"
-          ) {
-            setApprovals((prev) => {
-              const filtered = prev.filter((a) => a.id !== msg.payload.id);
-              return [msg.payload, ...filtered];
-            });
-            void getMetrics().then((m) => {
-              if (active) setMetrics(m);
-            });
-          }
-        } catch {
-          // Ignore malformed telemetry frames.
-        }
-      };
-    };
-
-    connect();
-
-    return () => {
-      active = false;
-      if (reconnectTimer !== null) {
-        window.clearTimeout(reconnectTimer);
-      }
-      socket?.close();
-    };
-  }, []);
+  const wsConnected = useTelemetry({
+    onAuditEvent: (incoming) => {
+      setEvents((prev) => {
+        const filtered = prev.filter((item) => item.seq !== incoming.seq);
+        return [incoming, ...filtered].slice(0, 150);
+      });
+      setSelectedSeq((current) => current ?? incoming.seq);
+      void Promise.all([getMetrics(), verifyAuditChain()]).then(([m, v]) => {
+        setMetrics(m);
+        setVerification(v);
+      });
+    },
+    onApprovalChange: (incoming) => {
+      setApprovals((prev) => {
+        const filtered = prev.filter((item) => item.id !== incoming.id);
+        return [incoming, ...filtered];
+      });
+      void getMetrics().then((m) => {
+        setMetrics(m);
+      });
+    },
+  });
 
   const handleRunScenario = async (scenario: LabScenario) => {
     setBusyAction(scenario);
-    setStatusMessage(null);
     try {
-      const result = await runLabScenario(scenario);
-      setStatusMessage(
-        `Executed ${scenario} as ${result.agent_id} (jti ${result.jti.slice(0, 14)}...) -> HTTP ${result.http_status}`
-      );
-      await refreshState();
+      await runLabScenario(scenario);
+      const updatedEvents = await refreshState(true);
+      const latest = updatedEvents[0];
+      const label = SCENARIO_LABELS[scenario];
+      let outcomeNote = "completed";
+      if (latest) {
+        const redactedCount = countRedactedFields(latest);
+        if (redactedCount > 0) {
+          outcomeNote = `${redactedCount} private ${
+            redactedCount === 1 ? "field" : "fields"
+          } hidden`;
+        } else if (latest.verdict === "REQUIRE_APPROVAL") {
+          outcomeNote = "paused for human approval";
+        } else if (latest.verdict === "BLOCK") {
+          outcomeNote = "blocked before touching company data";
+        } else {
+          outcomeNote = "allowed through";
+        }
+      }
+      setStatusMessage(`Live test "${label}" finished: ${outcomeNote}.`);
+      if (activeTab !== "traffic" && scenario !== "high_value_refund") {
+        setActiveTab("traffic");
+      }
     } catch (err) {
       setStatusMessage(
-        err instanceof Error ? `Scenario failed: ${err.message}` : "Scenario execution failed."
+        err instanceof Error
+          ? `Could not run live test: ${err.message}`
+          : "Could not run live test"
       );
     } finally {
       setBusyAction(null);
@@ -139,12 +122,16 @@ export function App() {
       setVerification(res);
       setStatusMessage(
         res.valid
-          ? `Cryptographic verification passed across ${res.checked_events} chained events (head #${res.head_seq}).`
-          : `Tampering detected at sequence #${res.broken_seq}: ${res.failure_reason ?? "hash mismatch"}`
+          ? `Audit log verified: all ${res.checked_events} records through #${res.head_seq} are intact.`
+          : `Audit log alert: record #${res.broken_seq} was modified (${
+              res.failure_reason ?? "fingerprint mismatch"
+            }).`
       );
     } catch (err) {
       setStatusMessage(
-        err instanceof Error ? `Verification error: ${err.message}` : "Verification failed."
+        err instanceof Error
+          ? `Could not verify audit log: ${err.message}`
+          : "Could not verify audit log"
       );
     } finally {
       setBusyAction(null);
@@ -164,38 +151,86 @@ export function App() {
         reason
       );
       setStatusMessage(
-        `Approval ${approvalId.slice(0, 8)} marked ${res.approval.status} (audit seq #${res.audit_event.seq}).`
+        `Request ${res.approval.status.toLowerCase()} and saved as audit record #${res.audit_event.seq}.`
       );
-      await refreshState();
+      await refreshState(true);
     } catch (err) {
       setStatusMessage(
-        err instanceof Error ? `Decision failed: ${err.message}` : "Approval decision failed."
+        err instanceof Error
+          ? `Could not save decision: ${err.message}`
+          : "Could not save decision"
       );
     }
   };
 
+  const handleInspectFromLedger = (seq: number) => {
+    setSelectedSeq(seq);
+    setActiveTab("traffic");
+  };
+
+  const pendingApprovals = approvals.filter(
+    (item) => item.status === "PENDING"
+  );
+
   return (
-    <div className="min-h-screen bg-obsidian text-slate-100">
-      <TopMetricsBar metrics={metrics} wsConnected={wsConnected} />
+    <div className="flex min-h-screen flex-col bg-[#f3f4f6] text-[#1d1d1f] lg:h-screen lg:overflow-hidden">
+      <MacToolbar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        pendingCount={pendingApprovals.length}
+        wsConnected={wsConnected}
+        metrics={metrics}
+        verification={verification}
+      />
 
-      <main className="mx-auto max-w-[1600px] space-y-5 px-5 py-5">
-        <LabControlBar
-          busyAction={busyAction}
-          statusMessage={statusMessage}
-          onRunScenario={(scenario) => void handleRunScenario(scenario)}
-          onVerifyChain={() => void handleVerifyChain()}
-        />
+      <main className="flex min-h-0 flex-1 flex-col">
+        {activeTab === "traffic" && (
+          <>
+            <ActivityIntro
+              metrics={metrics}
+              busyAction={busyAction}
+              onRunScenario={(scenario) => void handleRunScenario(scenario)}
+              onVerifyChain={() => void handleVerifyChain()}
+            />
+            <TrafficWorkspace
+              events={events}
+              selectedSeq={selectedSeq}
+              onSelectSeq={setSelectedSeq}
+              pendingApprovals={pendingApprovals}
+              onDecideApproval={handleDecideApproval}
+              onOpenApprovalsTab={() => setActiveTab("approvals")}
+            />
+          </>
+        )}
 
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-          <div className="xl:col-span-7">
-            <PacketStream events={events} />
-          </div>
-          <div className="space-y-5 xl:col-span-5">
-            <ApprovalQueue approvals={approvals} onDecide={handleDecideApproval} />
-            <ChainVerifier verification={verification} events={events} />
-          </div>
-        </div>
+        {activeTab === "approvals" && (
+          <ApprovalsView
+            approvals={approvals}
+            onDecide={handleDecideApproval}
+            onTriggerRefundDemo={() =>
+              void handleRunScenario("high_value_refund")
+            }
+            busyAction={busyAction}
+          />
+        )}
+
+        {activeTab === "audit" && (
+          <AuditLedgerView
+            verification={verification}
+            events={events}
+            busyAction={busyAction}
+            onVerifyChain={() => void handleVerifyChain()}
+            onInspectEvent={handleInspectFromLedger}
+          />
+        )}
       </main>
+
+      <StatusBar
+        wsConnected={wsConnected}
+        statusMessage={statusMessage}
+        metrics={metrics}
+        verification={verification}
+      />
     </div>
   );
 }

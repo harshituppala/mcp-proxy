@@ -6,7 +6,7 @@ from typing import Any
 
 _BEARER_PATTERN = re.compile(r"\bBearer\s+[A-Za-z0-9\-._~+/]{16,}=*")
 _API_KEY_PATTERN = re.compile(
-    r"\b(?:sk-[A-Za-z0-9_-]{16,}|ak_[A-Za-z0-9_-]{16,}|aegis_live_[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b"
+    r"\b(?:sk-[A-Za-z0-9_-]{16,}|ak_[A-Za-z0-9_-]{16,}|mcp_live_[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b"
 )
 _EMAIL_PATTERN = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _CC_CANDIDATE_PATTERN = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")

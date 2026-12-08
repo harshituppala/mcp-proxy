@@ -1,7 +1,7 @@
 variable "project_name" {
-  description = "Base identifier for AegisMCP infrastructure resources."
+  description = "Base identifier for mcp-proxy infrastructure resources."
   type        = string
-  default     = "aegis-mcp"
+  default     = "mcp-proxy"
 }
 
 variable "environment" {
@@ -31,7 +31,7 @@ variable "db_instance_class" {
 variable "db_username" {
   description = "Master username for RDS PostgreSQL."
   type        = string
-  default     = "aegis_admin"
+  default     = "mcpproxy_admin"
 }
 
 variable "backend_image_tag" {

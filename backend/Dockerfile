@@ -20,8 +20,8 @@ COPY policies /app/policies
 COPY app /app/app
 COPY tests /app/tests
 
-RUN useradd --create-home --shell /bin/bash aegis && chown -R aegis:aegis /app
-USER aegis
+RUN useradd --create-home --shell /bin/bash mcpproxy && chown -R mcpproxy:mcpproxy /app
+USER mcpproxy
 
 EXPOSE 8000
 

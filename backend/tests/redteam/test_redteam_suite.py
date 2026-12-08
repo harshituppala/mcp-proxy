@@ -143,8 +143,8 @@ async def test_rt07_alg_none_unsigned_jwt_rejected(
     payload = base64.urlsafe_b64encode(
         json.dumps(
             {
-                "iss": "aegis-mcp-gateway",
-                "aud": "aegis-mcp",
+                "iss": "mcp-proxy",
+                "aud": "mcp-proxy-gateway",
                 "sub": "avalon-claims-assistant",
                 "agent_id": "avalon-claims-assistant",
                 "delegated_by": "nadia.patel@avalonmarine.ca",
@@ -550,7 +550,7 @@ async def test_rt22_canadian_sin_redacted_from_response_and_audit_ledger(
     assert resp.status_code == 200
     assert "046-454-286" not in resp.text
     assert resp.json()["result"]["data"]["policyholder"]["sin_number"] == "[REDACTED:CANADIAN_SIN]"
-    assert resp.json()["result"]["aegis"]["verdict"] == "REDACT"
+    assert resp.json()["result"]["mcp_proxy"]["verdict"] == "REDACT"
 
     async with session_factory() as session:
         stmt = select(AuditEvent).order_by(AuditEvent.seq.desc()).limit(1)

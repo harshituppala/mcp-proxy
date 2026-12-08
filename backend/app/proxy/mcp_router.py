@@ -190,7 +190,7 @@ async def handle_mcp_rpc(
                 "id": payload.id,
                 "result": {
                     "tools": permitted_tools,
-                    "aegis": {
+                    "mcp_proxy": {
                         "verdict": "ALLOW",
                         "matched_rule": "auth-scoped-discovery",
                         "audit_seq": event.seq,
@@ -292,7 +292,7 @@ async def handle_mcp_rpc(
                     "status": "PENDING_APPROVAL",
                     "approval_id": str(approval.id),
                     "expires_at": approval.expires_at.isoformat(),
-                    "aegis": {
+                    "mcp_proxy": {
                         "verdict": "REQUIRE_APPROVAL",
                         "matched_rule": decision.matched_rule,
                         "reason": decision.reason,
@@ -311,7 +311,7 @@ async def handle_mcp_rpc(
             arguments=arguments,
             agent_id=claims.agent_id,
             request_id=request_id,
-            downstream_secret=settings.aegis_downstream_api_secret,
+            downstream_secret=settings.downstream_api_secret,
         )
     except ToolExecutionError as exc:
         latency_ms = (time.perf_counter() - started) * 1000.0
@@ -386,7 +386,7 @@ async def handle_mcp_rpc(
             "result": {
                 "content": [{"type": "json", "json": sanitized_output}],
                 "data": sanitized_output,
-                "aegis": {
+                "mcp_proxy": {
                     "verdict": final_verdict,
                     "matched_rule": decision.matched_rule,
                     "reason": decision.reason,

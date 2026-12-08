@@ -1,5 +1,5 @@
 {
-  "name": "aegis-mcp-console",
+  "name": "mcp-proxy-console",
   "private": true,
   "version": "0.1.0",
   "type": "module",

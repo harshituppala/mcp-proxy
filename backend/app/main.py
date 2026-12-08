@@ -18,7 +18,7 @@ from app.policy.engine import PolicyEngine
 from app.proxy.mcp_router import router as mcp_router
 from app.ws.hub import TelemetryHub
 
-logger = structlog.get_logger("aegis.app")
+logger = structlog.get_logger("mcp_proxy.app")
 
 
 def create_app(
@@ -36,7 +36,7 @@ def create_app(
         app.state.settings = app_settings
         app.state.telemetry_hub = TelemetryHub()
         app.state.token_authority = token_authority or TokenAuthority.from_pem_or_ephemeral(
-            private_key_path=app_settings.aegis_ed25519_private_key_path,
+            private_key_path=app_settings.ed25519_private_key_path,
             issuer=app_settings.token_issuer,
             audience=app_settings.token_audience,
         )
@@ -48,15 +48,15 @@ def create_app(
             await seed_demo_data(session)
 
         logger.info(
-            "aegis_gateway_started",
+            "mcp_proxy_gateway_started",
             policy_set=app.state.policy_engine.document.policy_set,
         )
         yield
         await close_db()
-        logger.info("aegis_gateway_stopped")
+        logger.info("mcp_proxy_gateway_stopped")
 
     app = FastAPI(
-        title="AegisMCP Gateway",
+        title="mcp-proxy Policy Gateway",
         version="0.1.0",
         lifespan=lifespan,
     )

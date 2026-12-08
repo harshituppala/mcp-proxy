@@ -67,7 +67,7 @@ resource "aws_db_instance" "postgres" {
   allocated_storage       = 20
   max_allocated_storage   = 100
   storage_encrypted       = true
-  db_name                 = "aegis_mcp"
+  db_name                 = "mcp_proxy"
   username                = var.db_username
   password                = random_password.db_master.result
   db_subnet_group_name    = aws_db_subnet_group.this.name
@@ -84,7 +84,7 @@ resource "aws_secretsmanager_secret" "db_url" {
 
 resource "aws_secretsmanager_secret_version" "db_url" {
   secret_id     = aws_secretsmanager_secret.db_url.id
-  secret_string = "postgresql+asyncpg://${var.db_username}:${random_password.db_master.result}@${aws_db_instance.postgres.endpoint}/aegis_mcp"
+  secret_string = "postgresql+asyncpg://${var.db_username}:${random_password.db_master.result}@${aws_db_instance.postgres.endpoint}/mcp_proxy"
 }
 
 resource "aws_secretsmanager_secret" "signing_key" {

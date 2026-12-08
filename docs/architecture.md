@@ -1,28 +1,28 @@
-# AegisMCP Architecture
+# mcp-proxy Architecture
 
-AegisMCP enforces security and governance invariants at the tool invocation boundary for AI agents speaking JSON-RPC 2.0 over HTTP (`POST /mcp`). Downstream credentials and business records stay strictly inside the server side gateway boundary.
+`mcp-proxy` is built around one simple rule: an AI assistant should never talk directly to a database or hold internal API secrets. Every tool call comes into `POST /mcp` as standard JSON-RPC 2.0, gets checked against signed permissions and YAML rules, has private fields masked before leaving the server, and is written to a hash chained PostgreSQL log.
 
-## System Topology
+## System overview
 
 ```mermaid
 flowchart LR
-    Agent["AI Agent Runtime"] -->|"POST /mcp + Ed25519 JWT"| Nginx["Nginx Reverse Proxy"]
-    Console["React Security Console"] -->|"REST + WS /ws/telemetry"| Nginx
-    Nginx --> Gateway["FastAPI AegisMCP Gateway"]
+    Agent["AI Assistant Runtime"] -->|"POST /mcp + Ed25519 JWT"| Nginx["Nginx Reverse Proxy"]
+    Console["React Console"] -->|"REST + WS /ws/telemetry"| Nginx
+    Nginx --> Gateway["FastAPI mcp-proxy Gateway"]
 
-    subgraph GatewayPipeline["Zero Trust Request Pipeline"]
+    subgraph ProxyPipeline["Request Pipeline"]
         Corr["X-Request-ID Middleware"] --> Auth["Ed25519 Verify + JTI Replay Guard"]
         Auth --> Policy["YAML Policy Engine + Burst Check"]
         Policy --> Gate{"Verdict"}
-        Gate -->|"ALLOW / REDACT"| Tools["Server Side Downstream MCP Tools"]
+        Gate -->|"ALLOW / REDACT"| Tools["Server Side Downstream Tools"]
         Tools --> PII["Luhn SIN / Card / Secret Redactor"]
         Gate -->|"REQUIRE_APPROVAL"| Queue["Optimistic Lock Approval Queue"]
-        Gate -->|"BLOCK"| Ledger["SHA256 Hash Chained Audit Ledger"]
+        Gate -->|"BLOCK"| Ledger["SHA256 Hash Chained Audit Log"]
         PII --> Ledger
         Queue --> Ledger
     end
 
-    Gateway --> GatewayPipeline
+    Gateway --> ProxyPipeline
     Ledger --> PG[("PostgreSQL 16")]
     Queue --> PG
     Tools --> PG
@@ -30,12 +30,14 @@ flowchart LR
     Hub --> Console
 ```
 
-## Request Lifecycle and Concurrency Guarantees
+## How high value approvals work
+
+When a refund exceeds 500 CAD, `mcp-proxy` does not run the downstream payout tool. Instead, it writes a `PENDING` row to `approval_requests`, logs a `REQUIRE_APPROVAL` audit record, and returns `HTTP 202` with the `approval_id`.
 
 ```mermaid
 sequenceDiagram
-    participant A as AI Agent
-    participant G as AegisMCP Gateway
+    participant A as AI Assistant
+    participant G as mcp-proxy Gateway
     participant DB as PostgreSQL 16
     participant R as Human Reviewer
 
@@ -54,11 +56,13 @@ sequenceDiagram
     G-->>R: HTTP 200 Approved and executed
 ```
 
-## Cryptographic Audit Hash Chain
+The `WHERE status = 'PENDING' AND version = :v` guard is what stops duplicate payouts under double clicks or concurrent API calls. Losing callers get `HTTP 409 Conflict` and never touch the downstream payout function.
 
-Every intercepted call writes a row to `audit_events` inside a PostgreSQL transaction guarded by `SELECT pg_advisory_xact_lock(739104218)`. Serializing tip reads and writes guarantees strictly sequential `seq` numbers (`1, 2, ..., N`) with zero forks under high concurrency.
+## Tamper evident audit hash chain
 
-Each digest is computed over canonical JSON and pipe delimited fields:
+Concurrent writers can normally fork a hash chain if two requests read the same tip row at once. To avoid forks, every insert into `audit_events` acquires `SELECT pg_advisory_xact_lock(739104218)` inside the transaction before reading the latest sequence number and writing the next row. That keeps `seq` strictly sequential (`1, 2, ..., N`) even under heavy parallel load.
+
+Each row's hash is computed over canonical JSON and pipe separated fields:
 
 ```text
 event_hash = SHA256(
@@ -66,26 +70,26 @@ event_hash = SHA256(
 )
 ```
 
-- Genesis anchor for `seq = 1` is `0` repeated 64 times.
-- `GET /api/v1/audit/verify` streams every row in ascending sequence order, verifies sequence continuity, verifies `prev_hash` linkage, and recomputes every SHA256 digest. If any row was mutated directly in SQL, the response returns `valid: false` with the exact `broken_seq`.
+- Row `#1` links back to the genesis anchor of 64 zeroes (`0000...0000`).
+- `GET /api/v1/audit/verify` streams all rows in order, checks that sequence numbers have no gaps, checks that each `prev_hash` matches the prior row's `event_hash`, and recomputes every SHA256 digest. If someone edits a row directly in SQL, verification immediately flags `valid: false` along with the exact `broken_seq`.
 
-## OSFI Guideline E23 Governance Mapping
+## Alignment with OSFI Guideline E23
 
-Canadian federally regulated financial institutions following OSFI Guideline E23 (Enterprise Wide Model Risk Management) require explicit lifecycle controls, delegated accountability, human oversight for material decisions, and verifiable audit trails for autonomous AI models.
+Canadian federally regulated financial institutions follow OSFI Guideline E23 for model risk governance. `mcp-proxy` maps directly onto the operational controls teams need when putting AI models near customer data and money movement:
 
-| OSFI E23 Principle | AegisMCP Enforcement Mechanism | Evidence Artifact |
+| OSFI E23 Expectation | How mcp-proxy enforces it | Stored proof |
 | --- | --- | --- |
-| Identity and Accountability | Asymmetric Ed25519 delegation JWT binds every `agent_id` to a human `delegated_by` owner | Signed token claims logged on every `audit_events` row |
-| Scope and Materiality Limits | Token `allowed_tools`, `max_tx_cents`, and YAML rules bound autonomous authority | Rule attribution (`matched_rule`, `policy_reason`) per call |
-| Human in the Loop Oversight | High value actions exceeding 500 CAD pause in `approval_requests` with TTL expiry and optimistic version locks | Reviewer identity, timestamp, decision note, and execution output |
-| Data Privacy and Leakage Control | Recursive Luhn verified Canadian SIN, payment card, email, phone, and API key redaction before response delivery and audit storage | Structured `redaction_diffs` showing masked previews and replacements |
-| Tamper Evident Auditability | PostgreSQL SHA256 hash chain with full verification endpoint and downloadable JSON/CSV packages | `GET /api/v1/audit/verify` and `GET /api/v1/audit/export` |
+| Identity and accountability | Ed25519 delegation JWT ties every `agent_id` to a named human `delegated_by` owner | Verified token claims saved on every `audit_events` row |
+| Clear authority limits | Token `allowed_tools`, `max_tx_cents`, and YAML rules cap what an agent can call and spend | `matched_rule` and `policy_reason` recorded per call |
+| Human oversight for material actions | Refunds over 500 CAD pause in `approval_requests` with TTL expiry and optimistic version locks | Reviewer identity, timestamp, note, and execution output |
+| Privacy and leakage protection | Recursive Luhn validated Canadian SIN, payment card, email, phone, and API key scrubbing | Structured `redaction_diffs` with masked previews only |
+| Verifiable audit trail | SHA256 hash chained PostgreSQL table with full verification and JSON/CSV export | `GET /api/v1/audit/verify` and `GET /api/v1/audit/export` |
 
-## AWS Deployment Architecture
+## AWS infrastructure layout
 
-The Terraform modules under `infra/terraform/` provision:
+The Terraform setup in `infra/terraform/` separates the stack into four small modules:
 
-1. **Network and Database (`modules/database`)**: Private VPC across two availability zones, encrypted RDS PostgreSQL 16 (`publicly_accessible = false`), and AWS Secrets Manager secrets for database credentials and Ed25519 key material.
-2. **Identity (`modules/iam`)**: Separate least privilege IAM roles for App Runner ECR image pulls and runtime secret retrieval plus CloudWatch log streaming.
-3. **Gateway Runtime (`modules/backend_service`)**: Immutable Amazon ECR repository with vulnerability scanning on push, App Runner VPC connector, and HTTP health checks on `/health`.
-4. **Console Edge (`modules/frontend_cdn`)**: Private S3 bucket with public access blocked and CloudFront distribution using Origin Access Control (OAC) over TLS 1.2+.
+1. **`modules/database`**: Private VPC across two availability zones, encrypted RDS PostgreSQL 16 (`publicly_accessible = false`), and AWS Secrets Manager entries for the database URL and Ed25519 signing key.
+2. **`modules/iam`**: Separate least privilege roles for App Runner image pulls from ECR and runtime secret access plus CloudWatch logs.
+3. **`modules/backend_service`**: Immutable ECR repository with push scanning, an App Runner VPC connector, and `/health` checks.
+4. **`modules/frontend_cdn`**: Private S3 bucket with public access blocked, served through CloudFront Origin Access Control (OAC) over TLS 1.2+.

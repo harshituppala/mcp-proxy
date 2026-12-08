@@ -62,8 +62,8 @@ class TokenAuthority:
     def __init__(
         self,
         private_key: Ed25519PrivateKey,
-        issuer: str = "aegis-mcp-gateway",
-        audience: str = "aegis-mcp",
+        issuer: str = "mcp-proxy",
+        audience: str = "mcp-proxy-gateway",
     ) -> None:
         self._private_key = private_key
         self._public_key: Ed25519PublicKey = private_key.public_key()
@@ -74,8 +74,8 @@ class TokenAuthority:
     def from_pem_or_ephemeral(
         cls,
         private_key_path: str = "",
-        issuer: str = "aegis-mcp-gateway",
-        audience: str = "aegis-mcp",
+        issuer: str = "mcp-proxy",
+        audience: str = "mcp-proxy-gateway",
     ) -> TokenAuthority:
         if private_key_path:
             pem_bytes = Path(private_key_path).read_bytes()

@@ -170,7 +170,7 @@ async def export_audit_bundle(
             content=csv_body,
             media_type="text/csv",
             headers={
-                "Content-Disposition": 'attachment; filename="aegis-mcp-osfi-e23-audit.csv"',
+                "Content-Disposition": 'attachment; filename="mcp-proxy-osfi-e23-audit.csv"',
             },
         )
 
@@ -188,7 +188,7 @@ async def export_audit_bundle(
     return JSONResponse(
         content=bundle,
         headers={
-            "Content-Disposition": 'attachment; filename="aegis-mcp-osfi-e23-audit.json"',
+            "Content-Disposition": 'attachment; filename="mcp-proxy-osfi-e23-audit.json"',
         },
     )
 
@@ -222,7 +222,7 @@ async def decide_approval_endpoint(
             decision=body.decision,
             reviewer=body.reviewer,
             reason=body.reason,
-            downstream_secret=settings.aegis_downstream_api_secret,
+            downstream_secret=settings.downstream_api_secret,
             hub=hub,
         )
     except ApprovalError as exc:
@@ -347,7 +347,9 @@ async def run_lab_scenario(
 
     # Dispatch through full ASGI app pipeline so lab actions exercise live auth and ledger code.
     transport = httpx.ASGITransport(app=request.app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://aegis-internal") as client:
+    async with httpx.AsyncClient(
+        transport=transport, base_url="http://mcp-proxy-internal"
+    ) as client:
         response = await client.post(
             "/mcp",
             headers={"Authorization": f"Bearer {token}"},

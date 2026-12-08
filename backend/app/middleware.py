@@ -8,7 +8,7 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.requests import Request
 from starlette.responses import Response
 
-logger = structlog.get_logger("aegis.http")
+logger = structlog.get_logger("mcp_proxy.http")
 
 
 class RequestCorrelationMiddleware(BaseHTTPMiddleware):

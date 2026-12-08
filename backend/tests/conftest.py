@@ -24,8 +24,11 @@ DEFAULT_POLICY_PATH = BACKEND_ROOT / "policies" / "default.yaml"
 
 def get_test_database_url() -> str:
     return os.environ.get(
-        "DATABASE_URL",
-        "postgresql+asyncpg://aegis:aegis_local_dev_password@postgres:5432/aegis_mcp",
+        "MCP_PROXY_DATABASE_URL",
+        os.environ.get(
+            "DATABASE_URL",
+            "postgresql+asyncpg://mcpproxy:mcpproxy_dev@postgres:5432/mcp_proxy",
+        ),
     )
 
 
@@ -33,7 +36,7 @@ def get_test_database_url() -> str:
 def migrated_database() -> str:
     db_url = get_test_database_url()
     env = os.environ.copy()
-    env["DATABASE_URL"] = db_url
+    env["MCP_PROXY_DATABASE_URL"] = db_url
     subprocess.run(
         ["alembic", "upgrade", "head"],
         cwd=str(BACKEND_ROOT),

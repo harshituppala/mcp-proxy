@@ -22,7 +22,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "console" {
 
 resource "aws_cloudfront_origin_access_control" "console" {
   name                              = "${var.name_prefix}-oac"
-  description                       = "Origin Access Control for AegisMCP static console"
+  description                       = "Origin Access Control for mcp-proxy static console"
   origin_access_control_origin_type = "s3"
   signing_behavior                  = "always"
   signing_protocol                  = "sigv4"

@@ -1,5 +1,5 @@
 resource "aws_cloudwatch_log_group" "gateway" {
-  name              = "/aegis-mcp/${var.name_prefix}/gateway"
+  name              = "/mcp-proxy/${var.name_prefix}/gateway"
   retention_in_days = 30
 }
 
@@ -25,15 +25,15 @@ resource "aws_apprunner_service" "gateway" {
         port = "8000"
 
         runtime_environment_variables = {
-          POLICY_PATH          = "/app/policies/default.yaml"
-          APPROVAL_TTL_SECONDS = "600"
-          LOG_LEVEL            = "INFO"
-          CORS_ORIGINS         = var.cors_origin
+          MCP_PROXY_POLICY_PATH          = "/app/policies/default.yaml"
+          MCP_PROXY_APPROVAL_TTL_SECONDS = "600"
+          MCP_PROXY_LOG_LEVEL            = "INFO"
+          MCP_PROXY_CORS_ORIGINS         = var.cors_origin
         }
 
         runtime_environment_secrets = {
-          DATABASE_URL              = var.db_secret_arn
-          AEGIS_SIGNING_KEY_PEM_ARN = var.signing_key_secret_arn
+          MCP_PROXY_DATABASE_URL        = var.db_secret_arn
+          MCP_PROXY_SIGNING_KEY_PEM_ARN = var.signing_key_secret_arn
         }
       }
     }

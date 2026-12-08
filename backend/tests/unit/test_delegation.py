@@ -82,8 +82,8 @@ def test_invalid_claim_schema_rejected() -> None:
     authority = TokenAuthority(priv)
     bad_token = jwt.encode(
         {
-            "iss": "aegis-mcp-gateway",
-            "aud": "aegis-mcp",
+            "iss": "mcp-proxy",
+            "aud": "mcp-proxy-gateway",
             "sub": "avalon-claims-assistant",
             "agent_id": "avalon-claims-assistant",
             "delegated_by": "nadia.patel@avalonmarine.ca",
