@@ -33,7 +33,7 @@ const SCENARIO_BUTTONS: {
     label: "Hold $1,200 refund for review",
     dotClass: "bg-[#0066ff]",
     title:
-      "Send a $1,200 CAD refund above the $500 automatic limit so it pauses for a person to approve",
+      "Send a $1,200 CAD refund above the $500 CAD automatic limit so it pauses for a person to approve",
   },
   {
     scenario: "prompt_injection",

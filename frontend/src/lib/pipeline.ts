@@ -59,7 +59,7 @@ export function describeEventPlainEnglish(event: AuditEventItem): string {
       event.amount_cents !== null
         ? formatCad(event.amount_cents)
         : "a high value";
-    return `The AI assistant requested a ${amountLabel} refund, which exceeds the $500.00 automatic limit. mcp-proxy paused the payout and placed it in the approval queue for a human reviewer.`;
+    return `The AI assistant requested a ${amountLabel} refund, which exceeds the $500 CAD automatic limit. mcp-proxy paused the payout and placed it in the approval queue for a human reviewer.`;
   }
 
   if (event.verdict === "BLOCK") {
@@ -99,15 +99,15 @@ function explainSafetyRulePlainEnglish(event: AuditEventItem): string {
     case "redact-claim-record-pii":
       return "Claim record lookups are allowed, with automatic privacy masking turned on.";
     case "require-approval-high-value-refund":
-      return "Refunds above $500.00 CAD must be reviewed and approved by a person.";
+      return "Refunds above $500 CAD must be reviewed and approved by a person.";
     case "allow-small-claim-refund":
-      return "Small claim refunds up to $500.00 CAD are allowed within the assistant's limit.";
+      return "Small claim refunds up to $500 CAD are allowed within the assistant's limit.";
     case "block-bulk-table-export":
       return "Bulk customer table exports are strictly forbidden for AI assistants.";
     case "block-prompt-injection-payload":
       return "Blocked because the request contained suspicious override instructions.";
     case "block-split-refund-burst":
-      return "Blocked because rapid repeat refunds crossed the $1,000.00 safety cap.";
+      return "Blocked because rapid repeat refunds crossed the $1,000 CAD safety cap.";
     case "validate-refund-amount":
       return "Blocked because the refund amount was invalid or not a positive dollar value.";
     default:

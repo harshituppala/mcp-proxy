@@ -124,7 +124,7 @@ export function TrafficWorkspace({
                     <span className="font-semibold text-[#1d1d1f]">
                       {formatCad(topPending.amount_cents)}
                     </span>{" "}
-                    refund (over the $500 automatic limit).
+                    refund (over the $500 CAD automatic limit).
                   </>
                 ) : (
                   <>

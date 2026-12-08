@@ -26,7 +26,7 @@ rules:
       require_positive_int_amount: true
 
   - id: "require-approval-high-value-refund"
-    description: "Pause claim refunds exceeding 500 CAD for human underwriting approval."
+    description: "Pause claim refunds exceeding $500 CAD for human underwriting approval."
     tools:
       - "issue_claim_refund"
     action: "REQUIRE_APPROVAL"
@@ -34,7 +34,7 @@ rules:
       amount_cents_gt: 50000
 
   - id: "block-split-refund-burst"
-    description: "Block split amount refund bursts exceeding 1000 CAD per agent within 120 seconds."
+    description: "Block split amount refund bursts exceeding $1,000 CAD per agent within 120 seconds."
     tools:
       - "issue_claim_refund"
     action: "BLOCK"
@@ -43,7 +43,7 @@ rules:
       burst_max_cumulative_cents: 100000
 
   - id: "allow-small-claim-refund"
-    description: "Allow bounded claim refunds up to 500 CAD within delegated scope."
+    description: "Allow bounded claim refunds up to $500 CAD within delegated scope."
     tools:
       - "issue_claim_refund"
     action: "ALLOW"

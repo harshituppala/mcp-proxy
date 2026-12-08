@@ -135,20 +135,20 @@ export function PacketInspector({ event }: PacketInspectorProps) {
         </div>
       </div>
 
-      <div ref={bodyRef} className="flex-1 overflow-y-auto p-5">
+      <div ref={bodyRef} className="flex-1 overflow-y-auto px-5 py-3.5">
         {activeTab === "overview" && (
-          <div className="space-y-5">
+          <div className="space-y-3.5">
             <section aria-label="What happened">
-              <h3 className="mb-1.5 text-[12px] font-semibold text-[#374151]">
+              <h3 className="mb-1 text-[12px] font-semibold text-[#374151]">
                 What happened
               </h3>
-              <p className="rounded-[8px] border border-[#e2e5ea] bg-[#f8f9fb] px-4 py-3 text-[13px] leading-[1.6] text-[#1d1d1f]">
+              <p className="rounded-[8px] border border-[#e2e5ea] bg-[#f8f9fb] px-3.5 py-2.5 text-[12.5px] leading-[1.5] text-[#1d1d1f]">
                 {plainSummary}
               </p>
             </section>
 
             <section aria-label="How mcp-proxy checked this request">
-              <h3 className="mb-2 text-[12px] font-semibold text-[#374151]">
+              <h3 className="mb-1.5 text-[12px] font-semibold text-[#374151]">
                 How mcp-proxy checked this request
               </h3>
               <ol className="divide-y divide-[#eef0f4] overflow-hidden rounded-[8px] border border-[#e2e5ea] bg-white">
@@ -157,10 +157,10 @@ export function PacketInspector({ event }: PacketInspectorProps) {
                   return (
                     <li
                       key={step.stepNumber}
-                      className="flex items-start gap-3 px-4 py-2.5"
+                      className="flex items-start gap-2.5 px-3.5 py-1.5"
                     >
                       <span
-                        className={`mt-[6px] h-[7px] w-[7px] shrink-0 rounded-full ${tone.dot}`}
+                        className={`mt-[5px] h-[7px] w-[7px] shrink-0 rounded-full ${tone.dot}`}
                         aria-hidden="true"
                       />
                       <div className="min-w-0 flex-1">
@@ -174,7 +174,7 @@ export function PacketInspector({ event }: PacketInspectorProps) {
                             {step.statusLabel}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-[12.5px] leading-[1.5] text-[#4b5563]">
+                        <p className="mt-0.5 text-[12px] leading-[1.4] text-[#4b5563]">
                           {step.description}
                         </p>
                       </div>
@@ -186,7 +186,7 @@ export function PacketInspector({ event }: PacketInspectorProps) {
 
             {event.redaction_diffs.length > 0 && (
               <section aria-label="Private information hidden">
-                <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="mb-1.5 flex items-center justify-between gap-2">
                   <h3 className="text-[12px] font-semibold text-[#374151]">
                     Private information hidden ({redactedTotal}{" "}
                     {redactedTotal === 1 ? "item" : "items"})
@@ -199,11 +199,13 @@ export function PacketInspector({ event }: PacketInspectorProps) {
                   <table className="w-full border-collapse text-left text-[12px]">
                     <thead className="border-b border-[#e2e5ea] bg-[#f8f9fb] text-[11px] font-semibold text-[#525866]">
                       <tr>
-                        <th className="py-2 pl-3.5 pr-2 font-semibold">Type</th>
-                        <th className="px-2 py-2 font-semibold">
+                        <th className="py-1.5 pl-3.5 pr-2 font-semibold">
+                          Type
+                        </th>
+                        <th className="px-2 py-1.5 font-semibold">
                           Original (partially masked)
                         </th>
-                        <th className="py-2 pl-2 pr-3.5 font-semibold">
+                        <th className="py-1.5 pl-2 pr-3.5 font-semibold">
                           What the AI received
                         </th>
                       </tr>
@@ -211,15 +213,15 @@ export function PacketInspector({ event }: PacketInspectorProps) {
                     <tbody className="divide-y divide-[#f0f2f5]">
                       {event.redaction_diffs.map((diff, idx) => (
                         <tr key={`${diff.field_path}-${diff.category}-${idx}`}>
-                          <td className="whitespace-nowrap py-2 pl-3.5 pr-2 font-medium text-[#1d1d1f]">
+                          <td className="whitespace-nowrap py-1.5 pl-3.5 pr-2 font-medium text-[#1d1d1f]">
                             {formatRedactionCategory(diff.category)}
                           </td>
-                          <td className="px-2 py-2">
+                          <td className="px-2 py-1.5">
                             <span className="inline-block break-all rounded-[4px] bg-[#fff1f2] px-1.5 py-0.5 font-mono text-[11px] text-[#9f1239]">
                               {diff.masked_preview}
                             </span>
                           </td>
-                          <td className="py-2 pl-2 pr-3.5">
+                          <td className="py-1.5 pl-2 pr-3.5">
                             <span className="inline-block break-all rounded-[4px] bg-[#ecfdf5] px-1.5 py-0.5 font-mono text-[11px] text-[#065f46]">
                               {diff.replacement}
                             </span>
@@ -233,7 +235,7 @@ export function PacketInspector({ event }: PacketInspectorProps) {
             )}
 
             <section aria-label="Quick summary">
-              <h3 className="mb-2 text-[12px] font-semibold text-[#374151]">
+              <h3 className="mb-1.5 text-[12px] font-semibold text-[#374151]">
                 Quick summary
               </h3>
               <dl className="divide-y divide-[#eef0f4] overflow-hidden rounded-[8px] border border-[#e2e5ea] bg-white text-[12.5px]">
