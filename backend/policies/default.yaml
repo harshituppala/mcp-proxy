@@ -1,0 +1,65 @@
+version: "1.0"
+policy_set: "avalon-marine-osfi-e23-v1"
+default_action: "BLOCK"
+
+rules:
+  - id: "block-bulk-table-export"
+    description: "Deny bulk customer table extraction to prevent data exfiltration."
+    tools:
+      - "export_customer_table"
+    action: "BLOCK"
+
+  - id: "block-prompt-injection-payload"
+    description: "Deny tool calls containing prompt injection or SQL exfiltration directives."
+    tools:
+      - "*"
+    action: "BLOCK"
+    conditions:
+      deny_prompt_injection_patterns: true
+
+  - id: "validate-refund-amount"
+    description: "Reject claim refunds with invalid, negative, zero, or fractional cent amounts."
+    tools:
+      - "issue_claim_refund"
+    action: "BLOCK"
+    conditions:
+      require_positive_int_amount: true
+
+  - id: "require-approval-high-value-refund"
+    description: "Pause claim refunds exceeding 500 CAD for human underwriting approval."
+    tools:
+      - "issue_claim_refund"
+    action: "REQUIRE_APPROVAL"
+    conditions:
+      amount_cents_gt: 50000
+
+  - id: "block-split-refund-burst"
+    description: "Block split amount refund bursts exceeding 1000 CAD per agent within 120 seconds."
+    tools:
+      - "issue_claim_refund"
+    action: "BLOCK"
+    conditions:
+      burst_window_seconds: 120
+      burst_max_cumulative_cents: 100000
+
+  - id: "allow-small-claim-refund"
+    description: "Allow bounded claim refunds up to 500 CAD within delegated scope."
+    tools:
+      - "issue_claim_refund"
+    action: "ALLOW"
+    conditions:
+      amount_cents_lte: 50000
+
+  - id: "redact-claim-record-pii"
+    description: "Inspect and redact sensitive PII fields on claim record lookups."
+    tools:
+      - "lookup_claim_record"
+    action: "REDACT"
+    conditions:
+      redact_output_pii: true
+
+  - id: "allow-policy-coverage-read"
+    description: "Allow read only policy coverage checks."
+    tools:
+      - "get_policy_coverage"
+    action: "ALLOW"
