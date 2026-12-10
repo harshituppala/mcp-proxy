@@ -83,7 +83,9 @@ event_hash = SHA256(
 - Record `#1` links back to the genesis anchor of 64 zeroes (`0000...0000`).
 - `GET /api/v1/audit/verify` walks every row in sequence order, confirms there are no sequence gaps, verifies that `row.prev_hash == previous.event_hash`, and recomputes every SHA256 digest from scratch. If anyone modifies a past record directly in SQL, verification pinpoints the exact `broken_seq`.
 
-## Mapping to OSFI Guideline E23
+## Relation to OSFI Guideline E23
+
+This section is a design note on how the controls line up with model-risk expectations. It hasn't been through any compliance review.
 
 Canadian federally regulated financial institutions operate under OSFI Guideline E23 for model risk management. When organizations connect LLMs to customer records or payment tools, auditors look for concrete technical controls rather than slide decks. Here is how each control in `mcp-proxy` maps to those expectations:
 

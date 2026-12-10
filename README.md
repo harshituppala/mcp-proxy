@@ -1,48 +1,25 @@
 # mcp-proxy
 
-An AI assistant connected directly to internal tools is one bad prompt away from leaking customer Social Insurance Numbers or firing an unauthorized refund. Prompt instructions are polite suggestions, not security boundaries.
+A security checkpoint between AI assistants and a company's systems. It decides what an AI agent is allowed to do before anything reaches a database or payment system.
 
-`mcp-proxy` is a security proxy that sits between AI assistants and internal company tools speaking the Model Context Protocol (MCP). Every JSON-RPC 2.0 tool call to `POST /mcp` passes through `mcp-proxy` first. Before a request touches a database or payout API, the proxy verifies a signed delegation token, evaluates deterministic YAML rules, masks sensitive personal data in both directions, holds large payouts for a human reviewer, and seals the decision into a tamper evident PostgreSQL audit chain.
+Technically, it sits between AI agents and the internal tools they call over the Model Context Protocol (MCP). Every tool call goes through it first. It checks the agent's signed token, applies policy rules, redacts personal data in both directions, holds large payouts for a person to approve, and records each decision in a tamper-evident audit log.
 
-## Where this gets used in the real world
+I built it because a system prompt saying "don't issue refunds over $500" can be talked around by a clever enough input. Anything that matters has to be enforced outside the model.
 
-Teams adopt a gateway like `mcp-proxy` whenever an AI agent needs live access to sensitive systems without inheriting full database credentials:
-
-- **Canadian insurance and banking claims**: An assistant looks up marine or property policy coverage and drafts claim settlements, while `mcp-proxy` strips out customer SINs and payout cards before the model sees them and pauses any refund above $500 CAD for a licensed adjuster.
-- **Healthcare and benefits support**: A triage bot checks eligibility and claim status inside internal records without ever receiving raw health identifiers, phone numbers, or internal vault tokens in its context window.
-- **Internal customer operations**: Support agents automate small goodwill credits and order lookups while strict code rules block bulk table dumps, stop prompt injection overrides, and catch split refund bursts across short time windows.
-
-## Why it helps
-
-- **Stops prompt injection at the wire**: Even if an attacker hides an override instruction inside a customer note or support ticket, the agent cannot call tools outside its signed token or bypass YAML rules.
-- **Keeps real credentials off the model**: Downstream database connections and vault API keys stay strictly on the proxy server. The AI runtime only holds a short lived, narrowly scoped Ed25519 pass.
-- **Replaces hope with verifiable proof**: Compliance and risk teams do not have to trust that a system prompt worked. They get a cryptographically linked audit trail and one click JSON or CSV bundles aligned with OSFI Guideline E23.
-
-## What is technically interesting under the hood
-
-Most AI guardrails stop at string filters. The hard problems show up under concurrency, replay attacks, and real payment workflows. Four parts of this codebase tackle those directly:
-
-1. **Asymmetric Ed25519 delegation with atomic replay rejection (`backend/app/auth/delegation.py`)**: Every request carries a short lived Ed25519 signed JWT (`iss: mcp-proxy`, `aud: mcp-proxy-gateway`) binding an `agent_id` to a named human `delegated_by` owner, an explicit `allowed_tools` list, and a per call `max_tx_cents` cap. Single use token IDs (`jti`) are inserted into PostgreSQL with `INSERT ... ON CONFLICT DO NOTHING RETURNING jti`. If an attacker replays a captured token even in parallel across two workers, only one insert succeeds and the duplicate fails immediately with HTTP 401.
-2. **Fork free SHA256 hash chain under parallel load (`backend/app/audit/ledger.py`)**: Naive hash chained tables break under concurrent traffic when two transactions read the same latest row and write competing children. Every audit append here acquires `pg_advisory_xact_lock` inside its PostgreSQL transaction before reading `MAX(seq)` and computing the next SHA256 digest over canonical JSON. In our stress test, 35 concurrent writers produce a clean linear chain from `#1` to `#35` with zero forks.
-3. **Optimistic version locking on human approvals (`backend/app/approvals/service.py`)**: Refunds over $500 CAD pause in `approval_requests` (`HTTP 202 PENDING_APPROVAL`) with a server side expiration timestamp. Approving a request executes `UPDATE approval_requests SET status = 'APPROVED', version = version + 1 WHERE id = :id AND status = 'PENDING' AND version = :v`. When 15 simultaneous Approve calls hit the same refund, PostgreSQL guarantees exactly 1 caller gets HTTP 200 and disburses the payout while the other 14 receive HTTP 409 Conflict.
-4. **Recursive Luhn validated PII and secret redaction (`backend/app/policy/pii.py`)**: Rather than matching every 9 or 16 digit string and mangling order numbers, the scanner walks nested JSON payloads recursively and validates Canadian SINs and 13 to 19 digit payment cards with real Luhn checksums alongside emails, North American phone numbers, Bearer tokens, and API keys. Raw secrets never reach the LLM response or the persisted audit row; only structured masked previews are saved.
-
-## Quick start
-
-Start PostgreSQL 16, the FastAPI proxy, and the React console locally with Docker Compose:
+## Running it
 
 ```bash
 cp .env.example .env
 docker compose up -d --build
 ```
 
-Once the containers are healthy:
+| What | Where |
+| --- | --- |
+| Console | http://localhost:5173 |
+| MCP endpoint | `POST http://localhost:8001/mcp` |
+| PostgreSQL | `localhost:5433` |
 
-- **Web console**: `http://localhost:5173` (live request feed, step by step inspection, human approval queue, and hash chain verifier)
-- **Gateway API and MCP endpoint**: `http://localhost:8001` (`POST /mcp`, `GET /health`)
-- **PostgreSQL 16**: `localhost:5433` (user `mcpproxy`, database `mcp_proxy`)
-
-### Send live requests from the terminal
+Four demo scenarios can be fired from the console or the terminal:
 
 ```bash
 curl -X POST http://localhost:5173/api/v1/lab/run/safe_read
@@ -52,43 +29,93 @@ curl -X POST http://localhost:5173/api/v1/lab/run/prompt_injection
 curl http://localhost:5173/api/v1/audit/verify
 ```
 
-### Run the full test suite inside Docker
+## How it fits together
+
+```mermaid
+flowchart LR
+    Agent["AI agent"] -->|"POST /mcp with signed token"| Gateway["mcp-proxy"]
+    Gateway --> Auth["Token check and replay guard"]
+    Auth --> Policy["YAML policy rules"]
+    Policy -->|allow| Tools["Internal tools"]
+    Tools --> Redact["PII redaction"]
+    Policy -->|needs a person| Approvals["Approval queue"]
+    Policy -->|block| Audit["Hash-chained audit log"]
+    Redact --> Audit
+    Approvals --> Audit
+    Audit --> PG[("PostgreSQL 16")]
+```
+
+The agent never holds database credentials or payout keys. Those stay on the proxy, and the agent only ever gets a short-lived token scoped to the tools it needs.
+
+## How a call is checked
+
+1. **Delegation token.** Each request carries a short-lived Ed25519-signed JWT that ties an agent to the person who delegated it, lists the tools it may call and caps the amount per call. Token IDs are single use: they are inserted with `ON CONFLICT DO NOTHING`, so a replayed token fails even when two workers see it at once. ([auth/delegation.py](backend/app/auth/delegation.py))
+2. **Policy.** Rules live in [policies/default.yaml](backend/policies/default.yaml) and are evaluated deterministically: allowed tools, amount limits, bulk-read blocks and split-refund detection over a time window.
+3. **Redaction.** Payloads are walked recursively. Social Insurance Numbers and card numbers are matched with Luhn checks, so order numbers and other long digit strings are left alone. Emails, phone numbers, bearer tokens and API keys are masked too, and raw values never reach the model or the audit row.
+4. **Human approval.** Refunds over $500 return `202 PENDING_APPROVAL`. Approving uses an optimistic version check, so fifteen simultaneous clicks produce one payout and fourteen `409`s.
+5. **Audit chain.** Each decision is appended to a SHA-256 hash chain. Appends take an advisory lock before reading the previous link, so concurrent writers can't fork the chain. `/api/v1/audit/verify` recomputes it from the first entry.
+
+## Design decisions
+
+- **Deterministic rules over a second model.** Asking another LLM whether a call is safe just moves the problem. YAML rules are boring, testable and auditable, which is what you want at a security boundary.
+- **Asymmetric signing.** Ed25519 means the proxy can verify tokens without the issuing side sharing a secret with every service.
+- **Single-use tokens in the database.** An in-memory set would let a replay slip through on a second worker. The unique insert makes replay protection hold across processes.
+- **One choke point.** Authentication, policy, redaction and auditing run in a fixed order on every call, so none of them can be skipped on their own.
+
+More detail is in [docs/architecture.md](docs/architecture.md), and the trust boundaries and attack cases are in [docs/threat_model.md](docs/threat_model.md).
+
+## API
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| `POST` | `/mcp` | The MCP endpoint agents call (JSON-RPC 2.0: `tools/list`, `tools/call`) |
+| `GET` | `/health` | Database check, active policy set and public key |
+| `GET` | `/api/v1/metrics` | Request totals, redaction counts, latency, chain state |
+| `GET` | `/api/v1/audit/events` | Recent decisions, newest first |
+| `GET` | `/api/v1/audit/verify` | Recompute the hash chain and flag tampering |
+| `GET` | `/api/v1/audit/export` | Export the audit log as JSON or CSV |
+| `GET` | `/api/v1/approvals` | Pending and completed approval holds |
+| `POST` | `/api/v1/approvals/{id}/decide` | Approve or deny a hold |
+| `POST` | `/api/v1/tokens/mint`, `/api/v1/tokens/revoke` | Issue or revoke a delegation token |
+| `POST` | `/api/v1/lab/run/{scenario}` | Run one of the demo scenarios |
+
+## Configuration
+
+Set in `.env` (see `.env.example`):
+
+| Variable | Purpose |
+| --- | --- |
+| `MCP_PROXY_DATABASE_URL` | PostgreSQL connection string |
+| `MCP_PROXY_POLICY_PATH` | Which YAML policy file to load |
+| `MCP_PROXY_APPROVAL_TTL_SECONDS` | How long an approval hold stays open |
+| `MCP_PROXY_ED25519_PRIVATE_KEY_PATH` | Signing key. If empty, a key pair is generated at startup. |
+| `MCP_PROXY_CORS_ORIGINS` | Origins allowed to use the console API |
+| `MCP_PROXY_DOWNSTREAM_API_SECRET` | Credential for the demo downstream tools. It stays on the proxy. |
+
+## Tests
 
 ```bash
 docker compose exec -T backend sh -c "ruff check app tests alembic && mypy --strict app tests && pytest -q"
 ```
 
-## Verified results
+The suite has unit tests, PostgreSQL concurrency tests (35 parallel audit writers, the approval race above) and 28 red-team cases covering prompt injection, token replay, out-of-scope tools and split refunds. CI runs lint, strict type checks, the full suite and a frontend build on every push.
 
-| Check | Scope | Result |
-| --- | --- | --- |
-| Backend lint | `ruff check app tests alembic` | 0 errors |
-| Backend static types | `mypy --strict app tests` | 0 issues |
-| Automated test suite | 12 unit + 4 PostgreSQL integration + 28 redteam tests | 44 passed |
-| Hash chain concurrency | 35 parallel PostgreSQL writers | 0 forks, intact chain `1..35` |
-| Approval race condition | 15 simultaneous Approve clicks on one hold | 1 HTTP 200, 14 HTTP 409, 1 payout |
-| Frontend build | `npx tsc --noEmit && npm run build` | 0 errors |
-| Terraform | `terraform fmt -check -recursive` and `terraform validate` | Valid across 4 AWS modules |
+## Deploying to AWS
 
-## API summary
+`infra/terraform/` has four modules: `database` (private VPC, encrypted RDS PostgreSQL, Secrets Manager for the connection string and signing key), `iam` (least-privilege roles), `backend_service` (App Runner with a VPC connector) and `frontend_cdn` (private S3 behind CloudFront).
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `POST` | `/mcp` | JSON-RPC 2.0 MCP proxy (`tools/list`, `tools/call`) |
-| `GET` | `/health` | Database check, active policy set, Ed25519 public key |
-| `GET` | `/api/v1/metrics` | Request totals, hidden PII counts, median latency, chain state |
-| `GET` | `/api/v1/audit/events` | Intercepted MCP requests ordered newest first |
-| `GET` | `/api/v1/audit/verify` | Recomputes every SHA256 link from genesis and flags tampering |
-| `GET` | `/api/v1/audit/export` | Exports OSFI E23 audit packages as `json` or `csv` |
-| `GET` | `/api/v1/approvals` | Lists pending and completed human review holds |
-| `POST` | `/api/v1/approvals/{id}/decide` | Approves or denies a hold using optimistic version locking |
-| `POST` | `/api/v1/tokens/mint` | Mints a scoped Ed25519 delegation JWT |
-| `POST` | `/api/v1/tokens/revoke` | Revokes an active token by `jti` |
-| `POST` | `/api/v1/lab/run/{scenario}` | Fires one of the four demo scenarios through `POST /mcp` |
-| `WS` | `/ws/telemetry` | Streams live audit records and approval updates to the console |
+```bash
+cd infra/terraform
+terraform init
+terraform plan -var-file=your.tfvars
+```
 
-## Documentation
+It validates but isn't deployed publicly.
 
-- [Architecture, concurrency design, and OSFI Guideline E23 mapping](docs/architecture.md)
-- [Threat model, trust boundaries, and 28 redteam test cases](docs/threat_model.md)
-- Production AWS Terraform modules live in `infra/terraform/` (private RDS PostgreSQL 16, Secrets Manager, ECR, App Runner, least privilege IAM, and S3 + CloudFront).
+## Status
+
+A working local system. The downstream tools are demo stand-ins for real payment and records systems, so the interesting part is the checkpoint itself. [docs/architecture.md](docs/architecture.md) also maps the controls to the kind of evidence a model-risk review asks for. Treat that as a design note. It hasn't been through any compliance review.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
